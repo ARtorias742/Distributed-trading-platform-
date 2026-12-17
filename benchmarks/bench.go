@@ -4,12 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/artorias742/DTP/trading"
 	"github.com/artorias742/DTP/security"
 )
+
+func init() {
+	// Set AES key for benchmarking (32 bytes base64 encoded)
+	os.Setenv("AES_KEY_BASE64", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+}
 
 func main() {
 	iterations := 10000
@@ -131,7 +137,7 @@ func main() {
 		}
 		wg.Wait()
 	}
-	results = append(results, bench("concurrent_insert_10x100", concurrentInsert)
+	results = append(results, bench("concurrent_insert_10x100", concurrentInsert))
 
 	// Output JSON
 	output, _ := json.MarshalIndent(results, "", "  ")

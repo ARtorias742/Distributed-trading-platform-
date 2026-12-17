@@ -84,7 +84,6 @@ func LoadConfig() (*Config, error) {
 	if aesKeyB64 == "" {
 		return nil, errors.New("AES_KEY_BASE64 is required (32 bytes, base64 encoded)")
 	}
-	// Note: actual base64 decoding happens in security.NewAuthManager
 
 	// TLS (optional)
 	tlsCertFile := os.Getenv("TLS_CERT_FILE")
@@ -140,7 +139,7 @@ func LoadConfig() (*Config, error) {
 	}
 
 	cfg := &Config{
-		PeerID:                   "node1", // Will be overridden by peer setup
+		PeerID:                   "node1",
 		ListenAddr:               listenAddr,
 		SeedNodes:                seedNodes,
 		APIAddr:                  apiAddr,
@@ -154,6 +153,9 @@ func LoadConfig() (*Config, error) {
 		BadgerDBDir:              badgerDBDir,
 		LogLevel:                 logLevel,
 		LogFormat:                logFormat,
+		TLSCertFile:              tlsCertFile,
+		TLSKeyFile:               tlsKeyFile,
+		TLSCAFile:                tlsCAFile,
 	}
 
 	// Validate required fields

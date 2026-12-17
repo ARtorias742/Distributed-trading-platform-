@@ -1,10 +1,9 @@
 package network
 
 import (
+	"fmt"
 	"bufio"
 	"crypto/rand"
-	"fmt"
-
 	"encoding/binary"
 	"errors"
 	"io"
@@ -26,11 +25,19 @@ type Peer struct {
 	peers     map[string]net.Conn
 }
 
+func mustNewAuthManager() *security.AuthManager {
+	am, err := security.NewAuthManager()
+	if err != nil {
+		panic(err)
+	}
+	return am
+}
+
 func NewPeer(cfg *config.Config) *Peer {
 	return &Peer{
 		config:    cfg,
 		OrderBook: trading.NewOrderBook(),
-		auth:      security.NewAuthManager([]byte("32-byte-secret-key-here!!")), // Must be 32 bytes for AES-256
+		auth:      mustNewAuthManager(),
 		raft:      consensus.NewRaft(cfg.PeerID, cfg.SeedNodes),
 		peers:     make(map[string]net.Conn),
 	}
