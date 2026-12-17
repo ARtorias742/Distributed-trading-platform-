@@ -1,0 +1,132 @@
+version: "3.9"
+
+services:
+  # ─── Trading Platform Node 1 ──────────────────────────────────────────────
+  node1:
+    build: .
+    image: distributed-trading-platform:latest
+    container_name: dtp-node1
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PEER_ID=node1
+      - PORT=8080
+      - API_PORT=8083
+      - METRICS_PORT=9090
+      - SEED_NODES=node1:8080,node2:8081,node3:8082
+    ports:
+      - "8080:8080"
+      - "8083:8083"
+      - "9090:9090"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - node1-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8083/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ─── Trading Platform Node 2 ──────────────────────────────────────────────
+  node2:
+    build: .
+    image: distributed-trading-platform:latest
+    container_name: dtp-node2
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PEER_ID=node2
+      - PORT=8081
+      - API_PORT=8084
+      - METRICS_PORT=9091
+      - SEED_NODES=node1:8080,node2:8081,node3:8082
+    ports:
+      - "8081:8081"
+      - "8084:8084"
+      - "9091:9091"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - node2-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8084/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - node1
+
+  # ─── Trading Platform Node 3 ──────────────────────────────────────────────
+  node3:
+    build: .
+    image: distributed-trading-platform:latest
+    container_name: dtp-node3
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PEER_ID=node3
+      - PORT=8082
+      - API_PORT=8085
+      - METRICS_PORT=9092
+      - SEED_NODES=node1:8080,node2:8081,node3:8082
+    ports:
+      - "8082:8082"
+      - "8085:8085"
+      - "9092:9092"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - node3-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8085/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - node1
+      - node2
+
+  # ─── Prometheus ────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: dtp-prometheus
+    restart: unless-stopped
+    ports:
+      - "9093:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+
+  # ─── Grafana ───────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: dtp-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:
+  prometheus-data:
+  grafana-data:

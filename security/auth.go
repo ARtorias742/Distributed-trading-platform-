@@ -7,16 +7,30 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
+	"errors"
 	"io"
 	"math/big"
+	"os"
 )
 
 type AuthManager struct {
 	key []byte
 }
 
-func NewAuthManager(key []byte) *AuthManager {
-	return &AuthManager{key: key}
+func NewAuthManager() (*AuthManager, error) {
+	keyB64 := os.Getenv("AES_KEY_BASE64")
+	if keyB64 == "" {
+		return nil, errors.New("AES_KEY_BASE64 environment variable is required")
+	}
+	key, err := base64.StdEncoding.DecodeString(keyB64)
+	if err != nil {
+		return nil, errors.New("AES_KEY_BASE64 must be valid base64")
+	}
+	if len(key) != 32 {
+		return nil, errors.New("AES_KEY_BASE64 must decode to 32 bytes (256 bits)")
+	}
+	return &AuthManager{key: key}, nil
 }
 
 func (am *AuthManager) Encrypt(data []byte) ([]byte, error) {
@@ -43,7 +57,7 @@ func (am *AuthManager) Decrypt(data []byte) ([]byte, error) {
 	}
 
 	if len(data) < aes.BlockSize {
-		return nil, err
+		return nil, errors.New("ciphertext too short")
 	}
 
 	iv := data[:aes.BlockSize]
@@ -74,7 +88,7 @@ func VerifySignature(data []byte, signature []byte, pubKey []byte) bool {
 	r := new(big.Int).SetBytes(signature[:32])
 	s := new(big.Int).SetBytes(signature[32:])
 
-	//Verify the signature
+	// Verify the signature
 	return ecdsa.Verify(pub, hash[:], r, s)
 }
 
@@ -84,7 +98,7 @@ func ParseECDSAPublicKey(pubKey []byte) (*ecdsa.PublicKey, error) {
 	// This is a placeholder; in practice, you'd use x509.ParsePKIXPublicKey or similar
 	// For this example, assume pubKey contains raw X and Y coordinates (64 bytes total)
 	if len(pubKey) != 64 {
-		return nil, io.ErrUnexpectedEOF
+		return nil, errors.New("public key must be 64 bytes (X||Y)")
 	}
 	x := new(big.Int).SetBytes(pubKey[:32])
 	y := new(big.Int).SetBytes(pubKey[32:])
