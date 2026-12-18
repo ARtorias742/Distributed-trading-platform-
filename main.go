@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/artorias742/DTP/api"
@@ -10,6 +14,7 @@ import (
 	"github.com/artorias742/DTP/network"
 	"github.com/artorias742/DTP/recovery"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/rs/zerolog/log"
 )
 
 func main() {
@@ -21,7 +26,7 @@ func main() {
 	// Load configuration from environment variables
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		logger.Fatal("Failed to load configuration", "error", err)
+		logger.Fatal().Err(err).Msg("Failed to load configuration")
 	}
 	logger.Info("Configuration loaded",
 		"peerID", cfg.PeerID,
@@ -32,12 +37,19 @@ func main() {
 	monitoring.InitMetrics()
 	logger.Info("Metrics initialized")
 
+	// Context for graceful shutdown
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	// Start metrics server on :9090
+	metricsServer := &http.Server{
+		Addr:    ":9090",
+		Handler: promhttp.Handler(),
+	}
 	go func() {
-		http.Handle("/metrics", promhttp.Handler())
 		logger.Info("Starting metrics server", "addr", ":9090")
-		if err := http.ListenAndServe(":9090", nil); err != nil {
-			logger.Error("Metrics server failed", "error", err)
+		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error().Err(err).Msg("Metrics server failed")
 		}
 	}()
 
@@ -48,12 +60,35 @@ func main() {
 	apiServer := api.NewServer(peer)
 	go apiServer.Start()
 
+	// Graceful shutdown handling
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
 	// Start peer with recovery mechanism
-	if err := recovery.StartWithRecovery(peer); err != nil {
-		logger.Fatal("Failed to start peer with recovery", "error", err)
+	go func() {
+		if err := recovery.StartWithRecovery(peer); err != nil {
+			logger.Fatal().Err(err).Msg("Failed to start peer with recovery")
+		}
+	}()
+
+	// Wait for shutdown signal
+	sig := <-sigChan
+	logger.Info("Shutdown signal received", "signal", sig)
+
+	// Cancel context to stop all operations
+	cancel()
+
+	// Graceful shutdown of metrics server
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+	if err := metricsServer.Shutdown(shutdownCtx); err != nil {
+		logger.Error().Err(err).Msg("Metrics server forced shutdown")
 	}
 
-	// Keep the main goroutine running
-	select {}
+	// Close peer connections
+	if err := peer.Close(); err != nil {
+		logger.Error().Err(err).Msg("Error closing peer")
+	}
 
+	logger.Info("Graceful shutdown complete")
 }
