@@ -586,3 +586,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 > **Built from scratch, hardened to production grade.**  
 > Issues & PRs welcome — star if you find it useful.
+
+---
+
+## License
+
+GPL-3.0-or-later — see [LICENSE](LICENSE).
